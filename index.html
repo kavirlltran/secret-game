@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Secret Window Game</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      background: #f0f8ff;
+    }
+    .window-container {
+      display: flex;
+      justify-content: center;
+      margin-top: 40px;
+    }
+    .window {
+      width: 150px;
+      height: 100px;
+      margin: 10px;
+      background: lightgray;
+      border: 2px solid #333;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    .hidden {
+      background: #999;
+      color: #999;
+    }
+    #message {
+      font-size: 24px;
+      margin-top: 20px;
+      height: 30px;
+    }
+    #scoreBoard {
+      margin-top: 20px;
+      font-size: 20px;
+    }
+    .control-buttons {
+      margin-top: 20px;
+    }
+    .control-buttons button {
+      font-size: 16px;
+      padding: 8px 16px;
+      margin: 0 10px;
+    }
+    #timer {
+      font-size: 18px;
+      color: #d9534f;
+      margin-top: 10px;
+    }
+    #progressBar {
+      width: 200px;
+      height: 20px;
+      background: #ddd;
+      border-radius: 10px;
+      margin: 10px auto;
+      overflow: hidden;
+    }
+    #progressFill {
+      height: 100%;
+      background: #28a745;
+      width: 100%;
+      transition: width 1s linear;
+    }
+    #summary {
+      margin-top: 30px;
+      font-size: 22px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>Secret Window Game</h1>
+  <button onclick="startGame()">Start</button>
+  <div id="wordDisplay"></div>
+  <div id="timer"></div>
+  <div id="progressBar"><div id="progressFill"></div></div>
+  <div class="window-container">
+    <div class="window" onclick="checkAnswer(0)">?</div>
+    <div class="window" onclick="checkAnswer(1)">?</div>
+    <div class="window" onclick="checkAnswer(2)">?</div>
+  </div>
+  <div id="message"></div>
+  <div id="scoreBoard">
+    Score: <span id="score">0</span> |
+    Correct: <span id="correctCount">0</span> |
+    Wrong: <span id="wrongCount">0</span>
+  </div>
+  <div class="control-buttons">
+    <button onclick="nextQuestion()">Next</button>
+    <button onclick="replayQuestion()">Back</button>
+  </div>
+  <div id="summary"></div>
+
+  <audio id="correctSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+  <audio id="wrongSound" src="https://www.soundjay.com/misc/sounds/fail-trombone-01.mp3"></audio>
+  <audio id="clapSound" src="https://www.soundjay.com/human/sounds/applause-01.mp3"></audio>
+  <audio id="tickSound" src="https://www.soundjay.com/clock/sounds/clock-ticking-3.mp3"></audio>
+  <audio id="bgMusic" src="https://www.bensound.com/bensound-music/bensound-creativeminds.mp3" loop></audio>
+
+  <script>
+    const words = [
+      "ancient", "artist", "award", "audience", "argument", "bamboo",
+      "band", "career", "culture", "custom", "drama", "festival",
+      "performance", "sculpture", "tradition", "talented", "melody",
+      "musician", "stage", "voice"
+    ];
+
+    let currentWords = [];
+    let answerIndex = 0;
+    let score = 0;
+    let correctCount = 0;
+    let wrongCount = 0;
+    let lastCorrect = false;
+    let timerInterval;
+    let timeLeft = 5;
+    let maxQuestions = 5;
+    let questionsAsked = 0;
+
+    const wordDisplay = document.getElementById("wordDisplay");
+    const windows = document.querySelectorAll(".window");
+    const correctSound = document.getElementById("correctSound");
+    const wrongSound = document.getElementById("wrongSound");
+    const clapSound = document.getElementById("clapSound");
+    const tickSound = document.getElementById("tickSound");
+    const bgMusic = document.getElementById("bgMusic");
+bgMusic.volume = 0.2;
+    const scoreElement = document.getElementById("score");
+    const correctElement = document.getElementById("correctCount");
+    const wrongElement = document.getElementById("wrongCount");
+    const timerDisplay = document.getElementById("timer");
+    const progressFill = document.getElementById("progressFill");
+    const summary = document.getElementById("summary");
+
+    function speak(text) {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      speechSynthesis.speak(utter);
+    }
+
+    function shuffle(array) {
+      return array.sort(() => Math.random() - 0.5);
+    }
+
+    function startCountdown(callback) {
+      timeLeft = 5;
+      updateProgressBar();
+      timerDisplay.textContent = `Time left: ${timeLeft}s`;
+      clearInterval(timerInterval);
+      tickSound.loop = true;
+      tickSound.play();
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        updateProgressBar();
+        timerDisplay.textContent = `Time left: ${timeLeft}s`;
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          tickSound.pause();
+          tickSound.currentTime = 0;
+          callback();
+        }
+      }, 1000);
+    }
+
+    function updateProgressBar() {
+      progressFill.style.width = `${(timeLeft / 5) * 100}%`;
+    }
+
+    function generateQuestion() {
+      if (questionsAsked >= maxQuestions) {
+        endGame();
+        return;
+      }
+      questionsAsked++;
+      currentWords = shuffle(words).slice(0, 3);
+      answerIndex = Math.floor(Math.random() * 3);
+      wordDisplay.innerHTML = `<strong>Memorize:</strong> ${currentWords.join(" | ")}`;
+      windows.forEach((el, i) => {
+        el.textContent = currentWords[i];
+        el.classList.remove("hidden");
+      });
+      startCountdown(() => {
+        wordDisplay.innerHTML = "Listen and find the word!";
+        windows.forEach(el => el.classList.add("hidden"));
+        speak(currentWords[answerIndex]);
+        timerDisplay.textContent = "";
+        updateProgressBar();
+      });
+    }
+
+    function startGame() {
+      score = 0;
+      correctCount = 0;
+      wrongCount = 0;
+      questionsAsked = 0;
+      summary.style.display = "none";
+      scoreElement.textContent = score;
+      correctElement.textContent = correctCount;
+      wrongElement.textContent = wrongCount;
+      bgMusic.play();
+      generateQuestion();
+    }
+
+    function checkAnswer(index) {
+      clearInterval(timerInterval);
+      tickSound.pause();
+      tickSound.currentTime = 0;
+      if (index === answerIndex) {
+        document.getElementById("message").textContent = "✅ Correct!";
+        correctSound.play();
+        setTimeout(() => clapSound.play(), 500);
+        score++;
+        correctCount++;
+        lastCorrect = true;
+        windows.forEach((el, i) => {
+          el.textContent = currentWords[i];
+          el.classList.remove("hidden");
+        });
+      } else {
+        document.getElementById("message").textContent = "❌ Try again!";
+        wrongSound.play();
+        score--;
+        wrongCount++;
+        lastCorrect = false;
+      }
+      scoreElement.textContent = score;
+      correctElement.textContent = correctCount;
+      wrongElement.textContent = wrongCount;
+    }
+
+    function nextQuestion() {
+      document.getElementById("message").textContent = "";
+      generateQuestion();
+    }
+
+    function replayQuestion() {
+      document.getElementById("message").textContent = "Listen again!";
+      wordDisplay.innerHTML = "Listen and find the word!";
+      clearInterval(timerInterval);
+      tickSound.pause();
+      tickSound.currentTime = 0;
+      if (lastCorrect) {
+        windows.forEach((el, i) => {
+          el.textContent = currentWords[i];
+          el.classList.remove("hidden");
+        });
+      } else {
+        windows.forEach((el, i) => {
+          el.textContent = currentWords[i];
+          el.classList.add("hidden");
+        });
+      }
+      speak(currentWords[answerIndex]);
+    }
+
+    function endGame() {
+      bgMusic.pause();
+      summary.style.display = "block";
+      let stars = '⭐'.repeat(correctCount >= 5 ? 3 : correctCount >= 3 ? 2 : 1);
+      summary.innerHTML = `🎉 Game Over!<br>Total Score: ${score}<br>Correct: ${correctCount}<br>Wrong: ${wrongCount}<br>Rating: ${stars}`;
+    }
+  </script>
+</body>
+</html>
